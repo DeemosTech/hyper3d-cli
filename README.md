@@ -321,5 +321,24 @@ their corresponding quota is released. The response contains
 `deleted_upload_ids`; missing, previously deleted and other users’ IDs are
 ignored. This does not consume credits. Only pass files you want removed.
 
-There is no active canary schema. `--canary-schema` prints
-`No canary schema is in progress` and exits without running a command.
+### Canary animation retargeting
+
+On a server that supports retargeting, use `--canary-schema` to apply one to ten
+animations to an existing completed rig. Find permanent IDs with
+`animation-catalog`; the canary uses that command for preset discovery.
+
+```sh
+hyper3d --canary-schema animation-catalog --output json
+hyper3d --canary-schema retarget <rigged-generation-id> --animation-preset <animation_id> --format glb
+hyper3d --canary-schema poll <rigged-generation-id> --retarget
+hyper3d --canary-schema result <rigged-generation-id> --retarget --output json
+```
+
+Repeat one input option per clip: `--animation-preset <id>` for catalog clips,
+`--animation <path>` for local single-clip FBX files, or
+`--animation-upload-id <id>` for existing single-clip FBX uploads.
+The default output format is FBX. Each input yields one animation file in
+submission order. Retargeting uses no credits and allows one in-flight batch
+per model. The response reuses the rigged generation ID. Status, poll and
+result with `--retarget` query its latest batch. Download that batch before
+submitting another because later batches can overwrite its files.

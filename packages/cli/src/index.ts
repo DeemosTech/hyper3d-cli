@@ -22,19 +22,16 @@ import {
   polygen,
   agentic,
   rigging,
+  retarget,
   animationPresets,
   animationCatalog,
 } from './operations.js';
 import { formatOutput } from './output.js';
+import { useCanarySchema } from './schema.js';
 import { checkUpdate, update, startupUpdate, updateChannel } from './update.js';
 import { getConfigDir } from './utils.js';
 
 import type { Payload } from './types.js';
-
-if (process.argv.slice(2).includes('--canary-schema')) {
-  process.stdout.write('No canary schema is in progress\n');
-  process.exit(0);
-}
 
 const pkg = JSON.parse(
   await readFile(new URL('../package.json', import.meta.url), 'utf8'),
@@ -47,7 +44,7 @@ const print = (value: Payload, kind?: string) => {
 };
 
 const cli = new Command('hyper3d').version(pkg.version);
-cli.option('--canary-schema', 'Show whether a canary schema is in progress');
+cli.option('--canary-schema', 'Enable experimental retargeting');
 cli.option(
   '--base-url <url>',
   'Hyper3D API base URL (overrides BASE_URL)',
@@ -61,6 +58,7 @@ cli.addOption(
 
 cli.hook('preAction', () => {
   configureEndpoints(cli.opts().baseUrl);
+  useCanarySchema(Boolean(cli.opts().canarySchema));
 });
 
 cli.hook('preAction', async (_root, command) => {
@@ -75,6 +73,7 @@ cli.hook('preAction', async (_root, command) => {
       'polygen',
       'agentic',
       'rigging',
+      'retarget',
       'animation-presets',
       'animation-catalog',
     ].includes(command.name())
@@ -185,7 +184,11 @@ cli
   .command('animation-presets')
   .description('List animation categories, or exact preset IDs in a category')
   .option('--category <category>', 'Category returned by this command')
-  .action(async (options) => print(await animationPresets(options.category)));
+  .action(async (options) => {
+    if (cli.opts().canarySchema)
+      throw new Error('Use animation-catalog with --canary-schema');
+    print(await animationPresets(options.category));
+  });
 
 cli
   .command('animation-catalog')
@@ -223,6 +226,49 @@ cli
   )
   .action(async (id, options) => print(await rigging(id, options)));
 
+function requireCanarySchema() {
+  if (!cli.opts().canarySchema)
+    throw new Error('Animation retargeting requires --canary-schema');
+}
+
+function lookupOperation(options: { retarget?: boolean }) {
+  if (!options.retarget) return undefined;
+  requireCanarySchema();
+  return 'retarget' as const;
+}
+
+cli
+  .command('retarget <generation-id>')
+  .description('Apply animations to a completed rig (requires --canary-schema)')
+  .addOption(
+    new Option(
+      '--format <format>',
+      'Animation file format (default: fbx)',
+    ).choices(['fbx', 'glb']),
+  )
+  .option(
+    '--animation-preset <id>',
+    'Catalog animation ID; repeat up to ten times',
+    collect,
+    [],
+  )
+  .option(
+    '--animation <path>',
+    'Local single-clip FBX; repeat up to ten times',
+    collect,
+    [],
+  )
+  .option(
+    '--animation-upload-id <id>',
+    'Existing single-clip FBX upload ID; repeat up to ten times',
+    collect,
+    [],
+  )
+  .action(async (id, options) => {
+    requireCanarySchema();
+    print(await retarget(id, options));
+  });
+
 cli
   .command('list_upload')
   .description('List saved library uploads')
@@ -247,14 +293,26 @@ for (const [command, action] of [
 ] as const) {
   cli
     .command(`${command} <generation-id>`)
-    .action(async (id) => print(await action(id)));
+    .option(
+      '--retarget',
+      'Query the latest animation batch (requires --canary-schema)',
+    )
+    .action(async (id, options) =>
+      print(await action(id, undefined, lookupOperation(options))),
+    );
 }
 
 cli
   .command('poll <generation-id>')
   .description('Poll until generation finishes or the timeout expires')
   .option('--timeout <seconds>', 'Total polling timeout in seconds', Number, 30)
-  .action(async (id, options) => print(await poll(id, options.timeout)));
+  .option(
+    '--retarget',
+    'Query the latest animation batch (requires --canary-schema)',
+  )
+  .action(async (id, options) =>
+    print(await poll(id, options.timeout, undefined, lookupOperation(options))),
+  );
 
 // polygen
 cli
