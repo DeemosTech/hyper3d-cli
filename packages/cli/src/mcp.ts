@@ -206,23 +206,28 @@ export async function rodinGenerateBang(
   return call(context, 'rodin_generate_bang', input);
 }
 
+interface ResultLookup {
+  generation_id: string;
+  operation?: 'retarget';
+}
+
 export async function rodinGetStatus(
   context: ToolContext,
-  input: { generation_id: string },
+  input: ResultLookup,
 ) {
   return call(context, 'rodin_get_status', input);
 }
 
 export async function rodinWait(
   context: ToolContext,
-  input: { generation_id: string; timeout_seconds?: number },
+  input: ResultLookup & { timeout_seconds?: number },
 ) {
   return call(context, 'rodin_wait', input);
 }
 
 export async function rodinGetResult(
   context: ToolContext,
-  input: { generation_id: string },
+  input: ResultLookup,
 ) {
   return call(context, 'rodin_get_result', input);
 }
@@ -252,6 +257,13 @@ export async function rodinGenerateRigging(
   input: Payload,
 ) {
   return call(context, 'rodin_generate_rigging', input);
+}
+
+export async function rodinRiggingRetarget(
+  context: ToolContext,
+  input: Payload,
+) {
+  return call(context, 'rodin_rigging_retarget', input);
 }
 
 export async function rodinListAnimationPresets(
