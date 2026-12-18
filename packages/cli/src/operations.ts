@@ -10,7 +10,7 @@ import {
   rodinGeneratePolygen,
   rodinGenerateAgentic,
   rodinGenerateRigging,
-  rodinListAnimationPresets,
+  rodinRiggingRetarget,
   rodinListAnimationCatalog,
   validateOperation,
   rodinGetStatus,
@@ -30,10 +30,15 @@ const defaultPollTimeoutSeconds = 30;
 // Leave ample headroom under the MCP client's 60-second per-request timeout.
 const maximumWaitCallSeconds = 30;
 
+function resultLookup(generationId: string, operation?: 'retarget') {
+  return { generation_id: generationId, ...(operation && { operation }) };
+}
+
 export async function poll(
   generationId: string,
   timeoutSeconds = defaultPollTimeoutSeconds,
   context?: ToolContext,
+  operation?: 'retarget',
 ) {
   return withToolContext(async (context) => {
     if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1)
@@ -45,7 +50,7 @@ export async function poll(
     do {
       const waitSeconds = Math.min(remainingSeconds, maximumWaitCallSeconds);
       latest = await rodinWait(context, {
-        generation_id: generationId,
+        ...resultLookup(generationId, operation),
         timeout_seconds: waitSeconds,
       });
       if (
@@ -88,16 +93,26 @@ export async function generate(
   }, context);
 }
 
-export async function status(generationId: string, context?: ToolContext) {
+export async function status(
+  generationId: string,
+  context?: ToolContext,
+  operation?: 'retarget',
+) {
   return withToolContext(
-    async (context) => rodinGetStatus(context, { generation_id: generationId }),
+    async (context) =>
+      rodinGetStatus(context, resultLookup(generationId, operation)),
     context,
   );
 }
 
-export async function result(generationId: string, context?: ToolContext) {
+export async function result(
+  generationId: string,
+  context?: ToolContext,
+  operation?: 'retarget',
+) {
   return withToolContext(
-    async (context) => rodinGetResult(context, { generation_id: generationId }),
+    async (context) =>
+      rodinGetResult(context, resultLookup(generationId, operation)),
     context,
   );
 }
@@ -377,15 +392,52 @@ export async function rigging(
   }, context);
 }
 
-export async function animationPresets(
-  category?: string,
+interface RetargetOptions {
+  format?: 'fbx' | 'glb';
+  animationPreset: string[];
+  animation: string[];
+  animationUploadId: string[];
+}
+
+export async function retarget(
+  generationId: string,
+  options: RetargetOptions,
   context?: ToolContext,
 ) {
-  return withToolContext(
-    async (context) =>
-      rodinListAnimationPresets(context, omitUndefined({ category })),
-    context,
-  );
+  const {
+    animationPreset: presets,
+    animation: paths,
+    animationUploadId: uploads,
+  } = options;
+  if ([presets, paths, uploads].filter((items) => items.length).length !== 1)
+    throw new Error(
+      'Use exactly one of --animation-preset, --animation or --animation-upload-id',
+    );
+  if (Math.max(presets.length, paths.length, uploads.length) > 10)
+    throw new Error('Provide at most ten animations');
+  if (
+    new Set(presets).size !== presets.length ||
+    new Set(uploads).size !== uploads.length
+  )
+    throw new Error('Animation IDs must be distinct');
+
+  const input = omitUndefined({
+    generation_id: generationId,
+    output_type: options.format && `animation_${options.format}`,
+    animation_preset: presets.length ? presets : undefined,
+    animation_upload_ids: uploads.length ? uploads : undefined,
+  });
+  return withToolContext(async (context) => {
+    await uploadFiles(
+      paths,
+      'animation',
+      input,
+      'animation_upload_ids',
+      (value) => validateOperation(context, 'rodin_rigging_retarget', value),
+      context,
+    );
+    return rodinRiggingRetarget(context, input);
+  }, context);
 }
 
 export async function listUploads(

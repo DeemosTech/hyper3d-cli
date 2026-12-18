@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import {
   agentic,
   rigging,
-  animationPresets,
+  animationCatalog,
   poll,
 } from '../packages/cli/dist/operations.js';
 import { baseSchema } from '../packages/cli/dist/schema.js';
@@ -150,17 +150,15 @@ test('rigging validates combinations and supports presets or skeleton only', asy
   );
   await rigging(
     id,
-    { boneTemplate: 'human', animationPreset: ['human/ArmStretching'] },
+    { boneTemplate: 'human', animationPreset: ['human_000093'] },
     context,
   );
   assert.equal(calls[0].arguments.skeleton_description, 'four arms');
-  assert.deepEqual(calls[1].arguments.animation_preset, [
-    'human/ArmStretching',
-  ]);
+  assert.deepEqual(calls[1].arguments.animation_preset, ['human_000093']);
   assert.equal(calls[0].arguments.animation_upload_ids, undefined);
 });
 
-test('preset discovery passes category; unknown stops polling even with timed_out', async () => {
+test('catalog discovery passes category; unknown stops polling even with timed_out', async () => {
   const calls = [];
   const context = {
     remoteTools: baseSchema.tools,
@@ -171,9 +169,9 @@ test('preset discovery passes category; unknown stops polling even with timed_ou
       },
     },
   };
-  await animationPresets(undefined, context);
+  await animationCatalog(undefined, context);
   const category = 'human';
-  await animationPresets(category, context);
+  await animationCatalog(category, context);
   assert.deepEqual(calls[0].arguments, {});
   assert.deepEqual(calls[1].arguments, { category });
   assert.equal((await poll(id, 100, context)).status, 'unknown');

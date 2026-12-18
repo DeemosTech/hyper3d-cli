@@ -34,6 +34,11 @@ export function prepareCall(
   const tool = baseSchema.tools.find((tool) => tool.name === name);
   if (!tool) throw new Error(`Unsupported tool: ${name}`);
   if (!remote) throw new Error(`Tool unavailable: ${name}`);
+  if (
+    input.operation === 'retarget' &&
+    !remote.inputSchema.properties?.operation
+  )
+    throw new Error(`Retarget lookup unavailable: ${name}`);
   validateInput(remote.inputSchema, input);
   try {
     validateInput(tool.inputSchema, input);

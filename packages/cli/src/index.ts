@@ -22,7 +22,7 @@ import {
   polygen,
   agentic,
   rigging,
-  animationPresets,
+  retarget,
   animationCatalog,
 } from './operations.js';
 import { formatOutput } from './output.js';
@@ -75,7 +75,7 @@ cli.hook('preAction', async (_root, command) => {
       'polygen',
       'agentic',
       'rigging',
-      'animation-presets',
+      'retarget',
       'animation-catalog',
     ].includes(command.name())
   )
@@ -182,12 +182,6 @@ cli
   });
 
 cli
-  .command('animation-presets')
-  .description('List animation categories, or exact preset IDs in a category')
-  .option('--category <category>', 'Category returned by this command')
-  .action(async (options) => print(await animationPresets(options.category)));
-
-cli
   .command('animation-catalog')
   .description('List animation metadata grouped by category')
   .option('--category <category>', 'Filter by catalog category; omit for all')
@@ -224,6 +218,37 @@ cli
   .action(async (id, options) => print(await rigging(id, options)));
 
 cli
+  .command('retarget <generation-id>')
+  .description('Apply animations to a completed rig')
+  .addOption(
+    new Option(
+      '--format <format>',
+      'Animation file format (default: fbx)',
+    ).choices(['fbx', 'glb']),
+  )
+  .option(
+    '--animation-preset <id>',
+    'Catalog animation ID; repeat up to ten times',
+    collect,
+    [],
+  )
+  .option(
+    '--animation <path>',
+    'Local single-clip FBX; repeat up to ten times',
+    collect,
+    [],
+  )
+  .option(
+    '--animation-upload-id <id>',
+    'Existing single-clip FBX upload ID; repeat up to ten times',
+    collect,
+    [],
+  )
+  .action(async (id, options) => {
+    print(await retarget(id, options));
+  });
+
+cli
   .command('list_upload')
   .description('List saved library uploads')
   .option('--kind <kind>', 'image, model or animation')
@@ -247,14 +272,29 @@ for (const [command, action] of [
 ] as const) {
   cli
     .command(`${command} <generation-id>`)
-    .action(async (id) => print(await action(id)));
+    .option('--retarget', 'Query the latest animation batch')
+    .action(async (id, options) =>
+      print(
+        await action(id, undefined, options.retarget ? 'retarget' : undefined),
+      ),
+    );
 }
 
 cli
   .command('poll <generation-id>')
   .description('Poll until generation finishes or the timeout expires')
   .option('--timeout <seconds>', 'Total polling timeout in seconds', Number, 30)
-  .action(async (id, options) => print(await poll(id, options.timeout)));
+  .option('--retarget', 'Query the latest animation batch')
+  .action(async (id, options) =>
+    print(
+      await poll(
+        id,
+        options.timeout,
+        undefined,
+        options.retarget ? 'retarget' : undefined,
+      ),
+    ),
+  );
 
 // polygen
 cli
