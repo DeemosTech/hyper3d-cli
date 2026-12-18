@@ -11,7 +11,6 @@ import {
   rodinGenerateAgentic,
   rodinGenerateRigging,
   rodinRiggingRetarget,
-  rodinListAnimationPresets,
   rodinListAnimationCatalog,
   validateOperation,
   rodinGetStatus,
@@ -439,17 +438,6 @@ export async function retarget(
     );
     return rodinRiggingRetarget(context, input);
   }, context);
-}
-
-export async function animationPresets(
-  category?: string,
-  context?: ToolContext,
-) {
-  return withToolContext(
-    async (context) =>
-      rodinListAnimationPresets(context, omitUndefined({ category })),
-    context,
-  );
 }
 
 export async function listUploads(

@@ -91,25 +91,32 @@ test('CLI against real HTTP MCP: named operations, public commands, error exits 
         content: [{ type: 'text', text: JSON.stringify(input) }],
       }),
     );
-    for (const name of [
+    mcp.registerTool(
       'rodin_generate_rigging',
-      'rodin_list_animation_presets',
-    ]) {
-      mcp.registerTool(
-        name,
-        {
-          inputSchema: {
-            asset_id: z.string().optional(),
-            bone_template: z.string().optional(),
-            animation_preset: z.array(z.string()).optional(),
-            category: z.string().optional(),
-          },
+      {
+        inputSchema: {
+          asset_id: z.string().optional(),
+          bone_template: z.string().optional(),
+          animation_preset: z.array(z.string()).optional(),
         },
-        async (input) => ({
-          content: [{ type: 'text', text: JSON.stringify(input) }],
-        }),
-      );
-    }
+      },
+      async (input) => ({
+        content: [{ type: 'text', text: JSON.stringify(input) }],
+      }),
+    );
+    mcp.registerTool(
+      'rodin_rigging_retarget',
+      {
+        inputSchema: {
+          generation_id: z.uuid(),
+          animation_preset: z.array(z.string()),
+          output_type: z.enum(['animation_fbx', 'animation_glb']),
+        },
+      },
+      async (input) => ({
+        content: [{ type: 'text', text: JSON.stringify(input) }],
+      }),
+    );
     if (catalogAvailable)
       mcp.registerTool(
         'rodin_list_animation_catalog',
@@ -143,7 +150,7 @@ test('CLI against real HTTP MCP: named operations, public commands, error exits 
           catalogInputs.push(input);
           const data = {
             categories:
-              !input.category || ['human', 'human_sp'].includes(input.category)
+              !input.category || input.category === 'human'
                 ? [{ category: 'human', animations: [animation] }]
                 : [],
           };
@@ -227,7 +234,8 @@ test('CLI against real HTTP MCP: named operations, public commands, error exits 
     for (const command of [
       'agentic',
       'rigging',
-      'animation-presets',
+      'animation-catalog',
+      'retarget',
       'polygen',
     ]) {
       assert.match(help.stdout, new RegExp(command));
@@ -276,30 +284,23 @@ test('CLI against real HTTP MCP: named operations, public commands, error exits 
       (await run(['polygen', assetId, '--face-count', '199'])).code,
       1,
     );
-    const rigged = await run([
-      'rigging',
-      'd1bb98f2-48be-4be1-9818-d49de002497a',
-      '--bone-template',
-      'human',
+    assert.doesNotMatch(help.stdout, /animation-presets/);
+    const retargeted = await run([
+      'retarget',
+      assetId,
       '--animation-preset',
-      'human/ArmStretching',
+      animation.animation_id,
+      '--format',
+      'glb',
       '--output',
       'json',
     ]);
-    assert.equal(rigged.code, 0, rigged.stderr);
-    assert.equal(JSON.parse(rigged.stdout).bone_template, 'human');
-    assert.deepEqual(JSON.parse(rigged.stdout).animation_preset, [
-      'human/ArmStretching',
-    ]);
-    const presets = await run([
-      'animation-presets',
-      '--category',
-      'human',
-      '--output',
-      'json',
-    ]);
-    assert.equal(presets.code, 0, presets.stderr);
-    assert.equal(JSON.parse(presets.stdout).category, 'human');
+    assert.equal(retargeted.code, 0, retargeted.stderr);
+    assert.deepEqual(JSON.parse(retargeted.stdout), {
+      generation_id: assetId,
+      animation_preset: [animation.animation_id],
+      output_type: 'animation_glb',
+    });
     for (const category of [undefined, 'human', 'human_sp', 'unknown']) {
       const args = ['animation-catalog', '--output', 'json'];
       if (category) args.push('--category', category);
@@ -308,7 +309,7 @@ test('CLI against real HTTP MCP: named operations, public commands, error exits 
       assert.equal(response.stderr, '');
       assert.deepEqual(JSON.parse(response.stdout), {
         categories:
-          category === 'unknown'
+          category === 'unknown' || category === 'human_sp'
             ? []
             : [{ category: 'human', animations: [animation] }],
       });
@@ -342,15 +343,6 @@ test('CLI against real HTTP MCP: named operations, public commands, error exits 
     assert.deepEqual(JSON.parse(selected.stdout).animation_preset, [
       animation.animation_id,
     ]);
-    const legacy = await run([
-      'animation-presets',
-      '--category',
-      'human',
-      '--output',
-      'json',
-    ]);
-    assert.equal(legacy.code, 0, legacy.stderr);
-    assert.deepEqual(JSON.parse(legacy.stdout), { category: 'human' });
     catalogAvailable = false;
     const unavailable = await run(['animation-catalog']);
     assert.equal(unavailable.code, 1);

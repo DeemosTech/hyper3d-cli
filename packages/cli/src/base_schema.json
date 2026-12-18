@@ -1,52 +1,6 @@
 {
   "tools": [
     {
-      "name": "rodin_list_animation_presets",
-      "title": "List Rodin rigging animation presets",
-      "description": "Legacy preset discovery. Omit category to receive the catalog category names; supply a category to receive its permanent animation_id values. The human_sp category remains accepted as an alias for human. Use rodin_list_animation_catalog for animation metadata. Legacy StandardAnimation aliases remain accepted by rodin_generate_rigging. This reads the preset catalog only and does not generate or modify models or consume credits.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "category": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "categories": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "animations": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "_meta": {
-        "securitySchemes": [
-          {
-            "type": "oauth2",
-            "scopes": ["rodin:read"]
-          }
-        ]
-      }
-    },
-    {
       "name": "rodin_list_uploads",
       "title": "List saved Rodin library files",
       "description": "List files the user saved in their Hyper3D library, newest first. Pass returned upload_id values instead of uploading the same files again: kind=animation to rodin_generate_rigging.animation_upload_ids, kind=model to rodin_generate_rigging.model_upload_id, kind=image to reference_upload_ids. Reads the library only and does not consume credits.",
@@ -466,13 +420,13 @@
             "description": "Output format for the rigged model. Defaults to glb."
           },
           "animation_preset": {
+            "description": "Distinct animation_id values from the animation metadata returned by rodin_list_animation_catalog, compatible with the skeleton. Up to 10 presets; mutually exclusive with animation_upload_ids. Omit both to export without animations.",
+            "maxItems": 10,
             "type": "array",
             "items": {
               "type": "string",
-              "minLength": 1
-            },
-            "maxItems": 10,
-            "description": "Distinct Standard Animation IDs from rodin_list_animation_presets compatible with the skeleton. Legacy preset IDs remain accepted and are normalized to the corresponding Standard Animation. Up to 10 presets; mutually exclusive with animation_upload_ids. Omit both to export without animations."
+              "pattern": "^[A-Za-z]+_\\d{6}$"
+            }
           },
           "animation_upload_ids": {
             "type": "array",
@@ -622,18 +576,23 @@
     },
     {
       "name": "rodin_get_status",
-      "title": "Get Rodin generation status",
-      "description": "Read the state of a generation. When no job records remain, downloadable model files indicate completed; otherwise the state is unknown. stage contains a user-facing name plus a 1-based current position and stable total; current is 0 before the first stage starts.",
+      "title": "Get Rodin generation or retarget status",
+      "description": "Read the state of a generation or, with operation=retarget, the latest animation batch. When no generation job records remain, downloadable model files indicate completed; otherwise the generation state is unknown. stage contains a user-facing name plus a 1-based current position and stable total; current is 0 before the first stage starts.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "generation_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "operation": {
+            "description": "Set to retarget to query the latest animation batch. Omit to query the model generation.",
+            "type": "string",
+            "const": "retarget"
           }
         },
         "required": ["generation_id"],
-        "additionalProperties": false,
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "outputSchema": {
@@ -641,7 +600,8 @@
         "properties": {
           "generation_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
           },
           "status": {
             "type": "string",
@@ -655,11 +615,13 @@
               },
               "current": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "total": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               }
             },
             "required": ["name", "current", "total"],
@@ -670,8 +632,8 @@
           }
         },
         "required": ["generation_id", "status", "stage"],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -698,17 +660,22 @@
         "properties": {
           "generation_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "operation": {
+            "description": "Set to retarget to query the latest animation batch. Omit to query the model generation.",
+            "type": "string",
+            "const": "retarget"
           },
           "timeout_seconds": {
+            "default": 30,
             "type": "integer",
             "minimum": 1,
-            "maximum": 45,
-            "default": 30
+            "maximum": 45
           }
         },
         "required": ["generation_id"],
-        "additionalProperties": false,
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "outputSchema": {
@@ -716,7 +683,8 @@
         "properties": {
           "generation_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
           },
           "status": {
             "type": "string",
@@ -730,11 +698,13 @@
               },
               "current": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "total": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               }
             },
             "required": ["name", "current", "total"],
@@ -748,8 +718,8 @@
           }
         },
         "required": ["generation_id", "status", "stage", "timed_out"],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -769,24 +739,30 @@
     },
     {
       "name": "rodin_get_result",
-      "title": "Get Rodin model result",
-      "description": "Return a permanent Hyper3D result page plus temporary signed URLs for permitted Rodin output files. When presenting a link to the user, always use display_url and never expose files[].url. Only use files[].url to download a file when the user explicitly asks.",
+      "title": "Get Rodin model or retarget result",
+      "description": "For a model, return a permanent Hyper3D result page and temporary signed file URLs. Present display_url to the user and use files[].url only for explicitly requested downloads. With operation=retarget, return only the animation files from the latest batch, once completed, in input order. Use the temporary file links for requested animation downloads.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "generation_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "operation": {
+            "description": "Set to retarget to query the latest animation batch. Omit to query the model generation.",
+            "type": "string",
+            "const": "retarget"
           }
         },
         "required": ["generation_id"],
-        "additionalProperties": false,
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "outputSchema": {
         "type": "object",
         "properties": {
           "display_url": {
+            "description": "Present for model results.",
             "type": "string",
             "format": "uri"
           },
@@ -800,7 +776,13 @@
                 },
                 "role": {
                   "type": "string",
-                  "enum": ["model", "preview", "texture", "sidecar"]
+                  "enum": [
+                    "model",
+                    "preview",
+                    "texture",
+                    "sidecar",
+                    "animation"
+                  ]
                 },
                 "mime_type": {
                   "type": "string"
@@ -815,9 +797,9 @@
             }
           }
         },
-        "required": ["display_url", "files"],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "required": ["files"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -838,23 +820,22 @@
     {
       "name": "rodin_list_animation_catalog",
       "title": "List Rodin rigging animation catalog",
-      "description": "Discover built-in Rodin rigging animations with names, descriptions, frame counts, durations and loop metadata, grouped by category in display order. Omit category to return all animations, or supply a category to filter. Choose animations using their metadata and pass animation_id values to rodin_generate_rigging; legacy StandardAnimation aliases remain accepted for compatibility. Categories group the animation catalog; they do not guarantee compatibility with a skeleton template. This reads the catalog only and does not generate or modify models or consume credits.",
+      "description": "Discover built-in Rodin rigging animations with names, descriptions, frame counts, durations and loop metadata, grouped by category in display order. Omit category to return all animations, or supply a category to filter. Pass the selected animation_id values to rodin_rigging_retarget for an existing rig or rodin_generate_rigging for the first binding. Categories group the animation catalog; they do not guarantee compatibility with a skeleton template. This reads the catalog only and does not generate or modify models or consume credits.",
       "inputSchema": {
-        "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
         "properties": {
           "category": {
-            "type": "string",
-            "description": "Filter animation metadata by catalog category. The legacy human_sp category remains accepted as an alias for human. Omit to return all categories with their animation metadata."
+            "description": "Filter animation metadata by catalog category. Omit to return all categories with their animation metadata.",
+            "type": "string"
           }
         },
-        "additionalProperties": false
+        "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "outputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "categories": {
+            "description": "Animation metadata grouped by category in display order. Empty when no animations match the category.",
             "type": "array",
             "items": {
               "type": "object",
@@ -884,7 +865,7 @@
                       },
                       "frames": {
                         "type": "integer",
-                        "minimum": 1,
+                        "exclusiveMinimum": 0,
                         "maximum": 9007199254740991
                       },
                       "duration_seconds": {
@@ -895,18 +876,18 @@
                         "type": "object",
                         "properties": {
                           "kind": {
-                            "enum": ["none", "in_place", "travel"],
-                            "type": "string"
+                            "type": "string",
+                            "enum": ["none", "in_place", "travel"]
                           },
                           "alignment": {
-                            "enum": ["none", "duplicate", "next"],
-                            "type": "string"
+                            "type": "string",
+                            "enum": ["none", "duplicate", "next"]
                           },
                           "period_frames": {
                             "anyOf": [
                               {
                                 "type": "integer",
-                                "minimum": 1,
+                                "exclusiveMinimum": 0,
                                 "maximum": 9007199254740991
                               },
                               {
@@ -916,7 +897,7 @@
                           },
                           "displacement": {
                             "type": "array",
-                            "prefixItems": [
+                            "items": [
                               {
                                 "type": "number"
                               },
@@ -926,9 +907,7 @@
                               {
                                 "type": "number"
                               }
-                            ],
-                            "minItems": 3,
-                            "maxItems": 3
+                            ]
                           }
                         },
                         "required": [
@@ -955,11 +934,11 @@
               },
               "required": ["category", "animations"],
               "additionalProperties": false
-            },
-            "description": "Animation metadata grouped by category in display order. Empty when no animations match the category."
+            }
           }
         },
         "required": ["categories"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
       "annotations": {
@@ -967,6 +946,9 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
       },
       "_meta": {
         "securitySchemes": [
@@ -1135,6 +1117,86 @@
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
+      "_meta": {
+        "securitySchemes": [
+          {
+            "type": "oauth2",
+            "scopes": ["rodin:generate"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rodin_rigging_retarget",
+      "title": "Retarget animations to a rigged Rodin model",
+      "description": "Apply up to 10 animations to an existing rigged model you own. Use the generation_id of the completed rigged task for every batch. This consumes no credits and produces one animation-only file per input, in input order. Only one animation batch can run per model. Poll rodin_get_status with generation_id and operation=retarget, then use the same arguments for rodin_get_result. Queries always target the latest batch.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "generation_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "output_type": {
+            "description": "Complete animation format. Defaults to animation_fbx.",
+            "type": "string",
+            "enum": ["animation_fbx", "animation_glb"]
+          },
+          "animation_preset": {
+            "description": "Exact animation IDs from rodin_list_animation_catalog. Provide presets or uploads.",
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z]+_\\d{6}$"
+            }
+          },
+          "animation_upload_ids": {
+            "description": "Single-clip FBX IDs from rodin_create_uploads or rodin_list_uploads. Provide uploads or presets.",
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{21}[AEIMQUYcgkosw048]$"
+                },
+                {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+                }
+              ]
+            }
+          }
+        },
+        "required": ["generation_id"],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "generation_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          }
+        },
+        "required": ["generation_id"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
         "openWorldHint": false
       },
       "execution": {

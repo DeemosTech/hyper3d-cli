@@ -130,7 +130,7 @@ the OAuth `client_id` remains unchanged.
 
 `src/index.ts` binds command-line arguments directly to the exported business
 functions in `src/operations.ts`: `generate`, `status`, `poll`, `result`,
-`bang`, `polygen`, `agentic`, `rigging`, `animationPresets`, `animationCatalog`,
+`bang`, `polygen`, `agentic`, `rigging`, `retarget`, `animationCatalog`,
 `listUploads`, and `deleteUploads`. Business functions compose
 the named MCP tool functions exported by
 `src/mcp.ts`, which handle schema validation and result decoding.
@@ -162,10 +162,12 @@ and `created_at`. Rigging accepts exactly one existing generation ID, local
 `--model`, or saved `--model-upload-id`.
 
 `animation-catalog` calls `rodin_list_animation_catalog` with an optional
-category and preserves grouped metadata in JSON and human output. Legacy
-`animation-presets` still calls `rodin_list_animation_presets`. Live input and
-output validation remain authoritative; there is no fallback request when a
-server lacks the catalog tool. Rigging still takes animation ID strings.
+category and preserves grouped metadata in JSON and human output.
+Rigging and retargeting accept permanent catalog IDs. The `retarget` command
+calls `rodin_rigging_retarget` on a completed rig. The `--retarget` option on
+`status`, `poll` and `result` passes `operation=retarget` with the same generation
+ID to query the latest batch. The CLI checks for operation support before
+sending the lookup.
 
 There is no active canary contract. `--canary-schema` prints
 `No canary schema is in progress` and exits before command execution.

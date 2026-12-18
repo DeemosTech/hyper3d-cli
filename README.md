@@ -65,11 +65,11 @@ expectations.
 
 ```sh
 hyper3d agentic --image ./concept.png --tier standard --format glb
-hyper3d animation-presets
-hyper3d animation-presets --category human
+hyper3d animation-catalog
+hyper3d animation-catalog --category human
 hyper3d rigging <generation-id> --bone-template human --format glb
-# Copy an exact animation ID from animation-presets:
-hyper3d rigging <generation-id> --bone-template human --animation-preset <preset-id>
+# Copy an exact animation ID from animation-catalog:
+hyper3d rigging <generation-id> --bone-template human --animation-preset <animation_id>
 hyper3d rigging <generation-id> --bone-template human --animation ./motion.fbx
 hyper3d rigging <generation-id> --bone-template custom --skeleton-description "four arms and two legs"
 ```
@@ -302,12 +302,12 @@ hyper3d animation-catalog --category human --output json
 The result is `{ categories: [{ category, animations: [...] }] }`. Each animation
 includes `animation_id`, `category`, `display_name`, `content_description`,
 `frames`, `duration_seconds`, and `loop` metadata. Omit `--category` for the full
-catalog; `human_sp` remains an alias for `human`. Unknown categories return an
+catalog. Use the exact category name, such as `human`. Unknown categories return an
 empty `categories` array. Category and animation ordering is preserved.
 
 Choose using the metadata, then pass only the selected `animation_id` to
 `rigging --animation-preset <animation_id>` (rigging consumes credits).
-`animation-presets` keeps its categories/ID-list behavior.
+In 0.5.0, `animation-catalog` replaces `animation-presets`. Use permanent IDs from the catalog in place of legacy animation names and paths.
 
 Delete uploaded files on servers that support it:
 
@@ -321,17 +321,18 @@ their corresponding quota is released. The response contains
 `deleted_upload_ids`; missing, previously deleted and other users’ IDs are
 ignored. This does not consume credits. Only pass files you want removed.
 
-### Canary animation retargeting
+### Animation retargeting
 
-On a server that supports retargeting, use `--canary-schema` to apply one to ten
-animations to an existing completed rig. Find permanent IDs with
-`animation-catalog`; the canary uses that command for preset discovery.
+Apply one to ten animations to a completed rig. Use its generation ID for
+submission and every lookup. If upgrading from the beta, remove
+`--canary-schema` from scripts. With no active canary, that flag prints a
+notice and exits before running the command.
 
 ```sh
-hyper3d --canary-schema animation-catalog --output json
-hyper3d --canary-schema retarget <rigged-generation-id> --animation-preset <animation_id> --format glb
-hyper3d --canary-schema poll <rigged-generation-id> --retarget
-hyper3d --canary-schema result <rigged-generation-id> --retarget --output json
+hyper3d animation-catalog --output json
+hyper3d retarget <rigged-generation-id> --animation-preset <animation_id> --format glb
+hyper3d poll <rigged-generation-id> --retarget
+hyper3d result <rigged-generation-id> --retarget --output json
 ```
 
 Repeat one input option per clip: `--animation-preset <id>` for catalog clips,
