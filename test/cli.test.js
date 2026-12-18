@@ -33,6 +33,10 @@ test('CLI against real HTTP MCP: named operations, public commands, error exits 
     },
   };
   const catalogInputs = [];
+  const editInputs = [];
+  const editId = '24ee2a3a-c910-4c0c-8244-efbc4cc06825';
+  const inferredBox = [-1.01, 0.2, -0.9, 0.8, 1.01, 0.9];
+  const fullBox = [-1, -1, -1, 1, 1, 1];
 
   const requests = [];
   const { version } = JSON.parse(
@@ -65,7 +69,7 @@ test('CLI against real HTTP MCP: named operations, public commands, error exits 
       {
         inputSchema: {
           prompt: z.string(),
-          tier: z.enum(['Future']).optional(),
+          tier: z.enum(['Future', 'Gen-2.5-Max']).optional(),
         },
       },
       async ({ prompt }) => ({
@@ -75,6 +79,58 @@ test('CLI against real HTTP MCP: named operations, public commands, error exits 
             text: JSON.stringify({ generation_id: 'test-generation', prompt }),
           },
         ],
+      }),
+    );
+    const modelSource = {
+      asset_id: z.uuid().optional(),
+      model_upload_id: z.string().optional(),
+      instruction: z.string().optional(),
+      reference_upload_ids: z.array(z.string()).optional(),
+    };
+    mcp.registerTool(
+      'rodin_generate_edit',
+      {
+        inputSchema: {
+          ...modelSource,
+          reference_bbox: z.array(z.number()).length(6).optional(),
+          face_count: z.number().int().optional(),
+          mesh_mode: z.string().optional(),
+          texture_mode: z.string().optional(),
+        },
+        outputSchema: {
+          generation_id: z.uuid(),
+          status: z.literal('queued'),
+          display_url: z.url(),
+          reference_bbox: z.array(z.number()),
+        },
+      },
+      async (input) => {
+        editInputs.push(input);
+        const result = {
+          generation_id: editId,
+          status: 'queued',
+          display_url: 'https://example.com/result',
+          reference_bbox:
+            input.reference_bbox ?? (input.asset_id ? inferredBox : fullBox),
+        };
+        return {
+          structuredContent: result,
+          content: [{ type: 'text', text: JSON.stringify(result) }],
+        };
+      },
+    );
+    mcp.registerTool(
+      'rodin_generate_bang',
+      {
+        inputSchema: {
+          ...modelSource,
+          strength: z.number().optional(),
+          material: z.string().optional(),
+          seed: z.number().optional(),
+        },
+      },
+      async (input) => ({
+        content: [{ type: 'text', text: JSON.stringify(input) }],
       }),
     );
     mcp.registerTool(
@@ -260,6 +316,122 @@ test('CLI against real HTTP MCP: named operations, public commands, error exits 
     assert.equal(defaultList.code, 0, defaultList.stderr);
     assert.deepEqual(JSON.parse(defaultList.stdout).filters, { page: 1 });
     const assetId = 'd1bb98f2-48be-4be1-9818-d49de002497a';
+    const sourceId = 'AbCdEfGhIjKlMnOpQrStUA';
+    const imageId = 'BbCdEfGhIjKlMnOpQrStUA';
+    const instruction = 'Add a handle to the cup';
+    const edited = await run([
+      '--canary-schema',
+      'edit',
+      assetId,
+      '--instruction',
+      instruction,
+      '--reference-bbox=-1,0,-1,1,1,1',
+      '--mesh-mode',
+      'Raw',
+      '--face-count',
+      '5000',
+      '--texture-mode',
+      'medium',
+      '--output',
+      'json',
+    ]);
+    assert.equal(edited.code, 0, edited.stderr);
+    assert.deepEqual(JSON.parse(edited.stdout), {
+      generation_id: editId,
+      status: 'queued',
+      reference_bbox: [-1, 0, -1, 1, 1, 1],
+    });
+    assert.deepEqual(editInputs.at(-1), {
+      asset_id: assetId,
+      instruction,
+      reference_bbox: [-1, 0, -1, 1, 1, 1],
+      mesh_mode: 'Raw',
+      face_count: 5000,
+      texture_mode: 'medium',
+    });
+    const automatic = await run([
+      '--canary-schema',
+      'edit',
+      assetId,
+      '--instruction',
+      instruction,
+      '--output',
+      'json',
+    ]);
+    assert.equal(automatic.code, 0, automatic.stderr);
+    assert.deepEqual(JSON.parse(automatic.stdout), {
+      generation_id: editId,
+      status: 'queued',
+      reference_bbox: inferredBox,
+    });
+    assert.equal('reference_bbox' in editInputs.at(-1), false);
+    const originalId = 'CbCdEfGhIjKlMnOpQrStUA';
+    const imageEdit = await run([
+      'edit',
+      '--canary-schema',
+      '--model-upload-id',
+      sourceId,
+      '--image-upload-id',
+      imageId,
+      '--image-upload-id',
+      originalId,
+      '--output',
+      'json',
+    ]);
+    assert.equal(imageEdit.code, 0, imageEdit.stderr);
+    assert.deepEqual(JSON.parse(imageEdit.stdout), {
+      generation_id: editId,
+      status: 'queued',
+      reference_bbox: fullBox,
+    });
+    assert.deepEqual(editInputs.at(-1), {
+      model_upload_id: sourceId,
+      reference_upload_ids: [imageId, originalId],
+    });
+    const split = await run([
+      'bang',
+      '--canary-schema',
+      '--model-upload-id',
+      sourceId,
+      '--image-upload-id',
+      imageId,
+      '--material',
+      'PBR',
+      '--seed',
+      '0',
+      '--output',
+      'json',
+    ]);
+    assert.equal(split.code, 0, split.stderr);
+    assert.deepEqual(JSON.parse(split.stdout), {
+      model_upload_id: sourceId,
+      reference_upload_ids: [imageId],
+      material: 'PBR',
+      seed: 0,
+    });
+    const original = await run([
+      'bang',
+      assetId,
+      '--strength',
+      '4',
+      '--output',
+      'json',
+    ]);
+    assert.equal(original.code, 0, original.stderr);
+    assert.deepEqual(JSON.parse(original.stdout), {
+      asset_id: assetId,
+      strength: 4,
+    });
+    const max = await run([
+      '--canary-schema',
+      'generate',
+      '--prompt',
+      'a cup',
+      '--tier',
+      'Gen-2.5-Max',
+    ]);
+    assert.equal(max.code, 0, max.stderr);
+    assert.doesNotMatch(max.stderr, /differs from bundled schema/);
     const plainPolygen = await run(['polygen', assetId, '--output', 'json']);
     assert.equal(plainPolygen.code, 0, plainPolygen.stderr);
     assert.deepEqual(JSON.parse(plainPolygen.stdout), { asset_id: assetId });
@@ -357,6 +529,10 @@ test('CLI against real HTTP MCP: named operations, public commands, error exits 
     ]);
     assert.equal(missingTemplate.code, 1);
     assert.match(missingTemplate.stderr, /required option/);
+    const generateHelp = await run(['--canary-schema', 'generate', '--help']);
+    assert.equal(generateHelp.code, 0, generateHelp.stderr);
+    assert.match(generateHelp.stdout, /Gen-2\.5-Max/);
+    assert.doesNotMatch(generateHelp.stdout, /recommend|prefer/i);
     const agenticHelp = await run(['agentic', '--help']);
     assert.match(agenticHelp.stdout, /procedural n-gons-friendly geometry/);
     assert.match(agenticHelp.stdout, /beta/);

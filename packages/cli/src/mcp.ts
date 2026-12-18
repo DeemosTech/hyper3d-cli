@@ -120,7 +120,8 @@ async function call(context: ToolContext, name: string, input: Payload) {
     );
     // Submit once; a failed or timed-out call may already have created a task.
     const response = await context.client.callTool(request, undefined, {
-      timeout: 60000,
+      // An instruction can generate a reference image before Edit queues the mesh.
+      timeout: name === 'rodin_generate_edit' ? 180000 : 60000,
     });
     return resultData(response as CallToolResult);
   } catch (error) {
@@ -189,10 +190,17 @@ export async function rodinGeneratePolygen(
   return call(context, 'rodin_generate_polygen', input);
 }
 
+export async function rodinGenerateEdit(context: ToolContext, input: Payload) {
+  return call(context, 'rodin_generate_edit', input);
+}
+
 export async function rodinGenerateBang(
   context: ToolContext,
   input: {
-    asset_id: string;
+    asset_id?: string;
+    model_upload_id?: string;
+    reference_upload_ids?: string[];
+    material?: string;
     instruction?: string;
     strength?: number;
     explode_strength?: number;
