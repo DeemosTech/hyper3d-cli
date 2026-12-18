@@ -122,30 +122,22 @@ test('list_upload maps filters and preserves the backend file response', async (
   );
 });
 
-test('retarget commands require explicit canary opt-in', () => {
+test('inactive canary switch reports no schema without connecting', () => {
   for (const args of [
-    ['retarget', generationId, '--animation-preset', 'human_000093'],
-    ...['status', 'poll', 'result'].map((command) => [
-      command,
-      generationId,
-      '--retarget',
-    ]),
+    ['--canary-schema'],
+    ['--canary-schema', 'delete_upload', 'AbCdEfGhIjKlMnOpQrStUA'],
+    ['--canary-schema', '--help'],
+    ['--version', '--canary-schema'],
   ]) {
     const result = spawnSync(
       process.execPath,
       ['packages/cli/dist/index.js', ...args],
-      { encoding: 'utf8', env: { ...process.env, HYPER3D_UPDATE_CHECK: '0' } },
+      { encoding: 'utf8' },
     );
-    assert.equal(result.status, 1, result.stderr);
-    assert.match(result.stderr, /requires --canary-schema/);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'No canary schema is in progress\n');
+    assert.equal(result.stderr, '');
   }
-  const legacy = spawnSync(
-    process.execPath,
-    ['packages/cli/dist/index.js', '--canary-schema', 'animation-presets'],
-    { encoding: 'utf8', env: { ...process.env, HYPER3D_UPDATE_CHECK: '0' } },
-  );
-  assert.equal(legacy.status, 1, legacy.stderr);
-  assert.match(legacy.stderr, /Use animation-catalog/);
 });
 
 test('default accepts images up to 25 MiB and rejects larger files before allocation', async (t) => {

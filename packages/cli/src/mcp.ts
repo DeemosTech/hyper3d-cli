@@ -266,13 +266,6 @@ export async function rodinRiggingRetarget(
   return call(context, 'rodin_rigging_retarget', input);
 }
 
-export async function rodinListAnimationPresets(
-  context: ToolContext,
-  input: { category?: string },
-) {
-  return call(context, 'rodin_list_animation_presets', input);
-}
-
 export async function rodinListUploads(context: ToolContext, input: Payload) {
   return call(context, 'rodin_list_uploads', input);
 }

@@ -6,13 +6,9 @@ import {
   retarget,
   status,
 } from '../packages/cli/dist/operations.js';
-import {
-  baseSchema,
-  canarySchema,
-  useCanarySchema,
-} from '../packages/cli/dist/schema.js';
+import { baseSchema } from '../packages/cli/dist/schema.js';
 
-test('canary retarget submits once and scopes lookups to the latest batch', async (t) => {
+test('default retarget submits once and scopes lookups to the latest batch', async () => {
   const generation_id = 'd1bb98f2-48be-4be1-9818-d49de002497a';
   const options = {
     animation: [],
@@ -22,7 +18,7 @@ test('canary retarget submits once and scopes lookups to the latest batch', asyn
   };
   const calls = [];
   const context = {
-    remoteTools: canarySchema.tools,
+    remoteTools: baseSchema.tools,
     client: {
       async callTool(request) {
         calls.push(request);
@@ -39,13 +35,6 @@ test('canary retarget submits once and scopes lookups to the latest batch', asyn
   };
 
   await assert.rejects(
-    retarget(generation_id, options, context),
-    /Unsupported tool/,
-  );
-  useCanarySchema(true);
-  t.after(() => useCanarySchema(false));
-
-  await assert.rejects(
     retarget(
       generation_id,
       { ...options, animationUploadId: ['upload'] },
@@ -56,7 +45,18 @@ test('canary retarget submits once and scopes lookups to the latest batch', asyn
   await assert.rejects(
     status(
       generation_id,
-      { ...context, remoteTools: baseSchema.tools },
+      {
+        ...context,
+        remoteTools: [
+          {
+            name: 'rodin_get_status',
+            inputSchema: {
+              type: 'object',
+              properties: { generation_id: { type: 'string' } },
+            },
+          },
+        ],
+      },
       'retarget',
     ),
     /Retarget lookup unavailable/,
