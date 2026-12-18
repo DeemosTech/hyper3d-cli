@@ -832,10 +832,10 @@
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "categories": {
-            "description": "Animation metadata grouped by category in display order. Empty when no animations match the category.",
             "type": "array",
             "items": {
               "type": "object",
@@ -865,7 +865,7 @@
                       },
                       "frames": {
                         "type": "integer",
-                        "exclusiveMinimum": 0,
+                        "minimum": 1,
                         "maximum": 9007199254740991
                       },
                       "duration_seconds": {
@@ -876,18 +876,18 @@
                         "type": "object",
                         "properties": {
                           "kind": {
-                            "type": "string",
-                            "enum": ["none", "in_place", "travel"]
+                            "enum": ["none", "in_place", "travel"],
+                            "type": "string"
                           },
                           "alignment": {
-                            "type": "string",
-                            "enum": ["none", "duplicate", "next"]
+                            "enum": ["none", "duplicate", "next"],
+                            "type": "string"
                           },
                           "period_frames": {
                             "anyOf": [
                               {
                                 "type": "integer",
-                                "exclusiveMinimum": 0,
+                                "minimum": 1,
                                 "maximum": 9007199254740991
                               },
                               {
@@ -897,7 +897,7 @@
                           },
                           "displacement": {
                             "type": "array",
-                            "items": [
+                            "prefixItems": [
                               {
                                 "type": "number"
                               },
@@ -907,7 +907,9 @@
                               {
                                 "type": "number"
                               }
-                            ]
+                            ],
+                            "minItems": 3,
+                            "maxItems": 3
                           }
                         },
                         "required": [
@@ -934,11 +936,11 @@
               },
               "required": ["category", "animations"],
               "additionalProperties": false
-            }
+            },
+            "description": "Animation metadata grouped by category in display order. Empty when no animations match the category."
           }
         },
         "required": ["categories"],
-        "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
       "annotations": {
