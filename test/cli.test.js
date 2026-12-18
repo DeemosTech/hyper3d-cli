@@ -33,6 +33,10 @@ test('CLI against real HTTP MCP: named operations, public commands, error exits 
     },
   };
   const catalogInputs = [];
+  const editInputs = [];
+  const editId = '24ee2a3a-c910-4c0c-8244-efbc4cc06825';
+  const inferredBox = [-1.01, 0.2, -0.9, 0.8, 1.01, 0.9];
+  const fullBox = [-1, -1, -1, 1, 1, 1];
 
   const requests = [];
   const { version } = JSON.parse(
@@ -93,10 +97,27 @@ test('CLI against real HTTP MCP: named operations, public commands, error exits 
           mesh_mode: z.string().optional(),
           texture_mode: z.string().optional(),
         },
+        outputSchema: {
+          generation_id: z.uuid(),
+          status: z.literal('queued'),
+          display_url: z.url(),
+          reference_bbox: z.array(z.number()),
+        },
       },
-      async (input) => ({
-        content: [{ type: 'text', text: JSON.stringify(input) }],
-      }),
+      async (input) => {
+        editInputs.push(input);
+        const result = {
+          generation_id: editId,
+          status: 'queued',
+          display_url: 'https://example.com/result',
+          reference_bbox:
+            input.reference_bbox ?? (input.asset_id ? inferredBox : fullBox),
+        };
+        return {
+          structuredContent: result,
+          content: [{ type: 'text', text: JSON.stringify(result) }],
+        };
+      },
     );
     mcp.registerTool(
       'rodin_generate_bang',
@@ -316,6 +337,11 @@ test('CLI against real HTTP MCP: named operations, public commands, error exits 
     ]);
     assert.equal(edited.code, 0, edited.stderr);
     assert.deepEqual(JSON.parse(edited.stdout), {
+      generation_id: editId,
+      status: 'queued',
+      reference_bbox: [-1, 0, -1, 1, 1, 1],
+    });
+    assert.deepEqual(editInputs.at(-1), {
       asset_id: assetId,
       instruction,
       reference_bbox: [-1, 0, -1, 1, 1, 1],
@@ -323,6 +349,22 @@ test('CLI against real HTTP MCP: named operations, public commands, error exits 
       face_count: 5000,
       texture_mode: 'medium',
     });
+    const automatic = await run([
+      '--canary-schema',
+      'edit',
+      assetId,
+      '--instruction',
+      instruction,
+      '--output',
+      'json',
+    ]);
+    assert.equal(automatic.code, 0, automatic.stderr);
+    assert.deepEqual(JSON.parse(automatic.stdout), {
+      generation_id: editId,
+      status: 'queued',
+      reference_bbox: inferredBox,
+    });
+    assert.equal('reference_bbox' in editInputs.at(-1), false);
     const originalId = 'CbCdEfGhIjKlMnOpQrStUA';
     const imageEdit = await run([
       'edit',
@@ -338,6 +380,11 @@ test('CLI against real HTTP MCP: named operations, public commands, error exits 
     ]);
     assert.equal(imageEdit.code, 0, imageEdit.stderr);
     assert.deepEqual(JSON.parse(imageEdit.stdout), {
+      generation_id: editId,
+      status: 'queued',
+      reference_bbox: fullBox,
+    });
+    assert.deepEqual(editInputs.at(-1), {
       model_upload_id: sourceId,
       reference_upload_ids: [imageId, originalId],
     });

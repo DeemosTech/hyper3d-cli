@@ -522,9 +522,21 @@
           "display_url": {
             "type": "string",
             "format": "uri"
+          },
+          "reference_bbox": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Edit region submitted for generation, in XYZ corner pairs. If automatic selection returns no usable box, the region defaults to the full model [-1, -1, -1, 1, 1, 1]."
           }
         },
-        "required": ["generation_id", "status", "display_url"],
+        "required": [
+          "generation_id",
+          "status",
+          "display_url",
+          "reference_bbox"
+        ],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },

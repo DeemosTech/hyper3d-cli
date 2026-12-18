@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   validateInput,
   baseSchema,
+  canarySchema,
   prepareCall,
 } from '../packages/cli/dist/schema.js';
 
@@ -104,4 +105,22 @@ test('default catalog metadata rejects legacy string arrays and invalid IDs', ()
       /Invalid tool input/,
     );
   }
+});
+
+test('the canary Edit response includes the submitted coordinates', () => {
+  const { outputSchema } = canarySchema.tools.find(
+    (tool) => tool.name === 'rodin_generate_edit',
+  );
+  const queued = {
+    generation_id: '24ee2a3a-c910-4c0c-8244-efbc4cc06825',
+    status: 'queued',
+    display_url: 'https://example.com/result',
+  };
+  assert.throws(() => validateInput(outputSchema, queued), /reference_bbox/);
+  for (const reference_bbox of [
+    [-1.01, 0.2, -0.9, 0.8, 1.01, 0.9],
+    [-1, -1, -1, 1, 1, 1],
+    [-1, -1, -1, 0, 0, 0, 0, 0, 0, 1, 1, 1],
+  ])
+    validateInput(outputSchema, { ...queued, reference_bbox });
 });

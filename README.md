@@ -197,6 +197,12 @@ local images or repeated `--image-upload-id` options for saved images.
   first. Uploaded meshes also need the original image second unless you specify
   the region with `--reference-bbox=-1,-1,-1,1,1,1`. Each box uses six normalized
   coordinates (two XYZ corners). Supply 12 comma-separated numbers for two boxes.
+
+  The queued Edit response includes the submitted region in `reference_bbox`.
+  Use `--output json` to read the coordinates. If automatic selection finds no
+  usable box, the edit uses the full model `[-1, -1, -1, 1, 1, 1]`. Specify a
+  smaller box up front to limit the edit region.
+
 - **BANG** automatically splits an uploaded mesh without textures by default.
   Include one to five reference images when specifying an instruction or
   requesting textures. A generation ID reuses its existing images.
