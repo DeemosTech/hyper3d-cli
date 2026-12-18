@@ -179,6 +179,36 @@ Run `hyper3d <command> --help` for more options. If a generation request times o
 check your existing tasks before submitting it again; the CLI never retries
 billable generation automatically.
 
+## Preview Edit and BANG uploads
+
+Use `--canary-schema` with a server that offers the preview tools. It selects the
+bundled preview schema for one command. The endpoint and credentials stay the
+same. Each submission consumes credits and returns a new generation ID.
+
+```sh
+hyper3d --canary-schema edit <generation-id> --instruction "Widen the brim of the hat"
+hyper3d --canary-schema edit --model hat.glb --image front.png --instruction "Add a band"
+hyper3d --canary-schema edit --model hat.glb --image target.png --image original.png
+hyper3d --canary-schema bang --model chair.glb
+hyper3d --canary-schema bang --model-upload-id <model-id> --image-upload-id <image-id> --instruction "Separate the legs from the seat" --material PBR
+```
+
+Choose one model source per command. Pass an existing generation ID, a local
+`--model` file or a saved `--model-upload-id`. Use repeated `--image` options for
+local images or repeated `--image-upload-id` options for saved images.
+
+- **Edit** with an instruction reuses the generation's source image. Uploaded
+  meshes need one source image. For image-only edits, supply the target image
+  first. Uploaded meshes also need the original image second unless you specify
+  the region with `--reference-bbox=-1,-1,-1,1,1,1`. Each box uses six normalized
+  coordinates (two XYZ corners). Supply 12 comma-separated numbers for two boxes.
+- **BANG** automatically splits an uploaded mesh without textures by default.
+  Include one to five reference images when specifying an instruction or
+  requesting textures. A generation ID reuses its existing images.
+- **Generate** recommends `Gen-2.5-Medium` (default), `Gen-2.5-Max`,
+  `Gen-2.5-Extreme-Low`, then `Gen-2.5-High` in the preview schema.
+  Max includes the extreme-high texture fee.
+
 ## Use JSON output
 
 Output is readable text by default. Add `--output json` for scripts:
@@ -324,9 +354,7 @@ ignored. This does not consume credits. Only pass files you want removed.
 ### Animation retargeting
 
 Apply one to ten animations to a completed rig. Use its generation ID for
-submission and every lookup. If upgrading from the beta, remove
-`--canary-schema` from scripts. With no active canary, that flag prints a
-notice and exits before running the command.
+submission and every lookup. Retargeting is available by default and requires no preview flag.
 
 ```sh
 hyper3d animation-catalog --output json

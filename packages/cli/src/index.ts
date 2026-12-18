@@ -19,6 +19,7 @@ import {
   result,
   poll,
   bang,
+  edit,
   polygen,
   agentic,
   rigging,
@@ -26,15 +27,11 @@ import {
   animationCatalog,
 } from './operations.js';
 import { formatOutput } from './output.js';
+import { useCanarySchema } from './schema.js';
 import { checkUpdate, update, startupUpdate, updateChannel } from './update.js';
 import { getConfigDir } from './utils.js';
 
 import type { Payload } from './types.js';
-
-if (process.argv.slice(2).includes('--canary-schema')) {
-  process.stdout.write('No canary schema is in progress\n');
-  process.exit(0);
-}
 
 const pkg = JSON.parse(
   await readFile(new URL('../package.json', import.meta.url), 'utf8'),
@@ -47,7 +44,10 @@ const print = (value: Payload, kind?: string) => {
 };
 
 const cli = new Command('hyper3d').version(pkg.version);
-cli.option('--canary-schema', 'Show whether a canary schema is in progress');
+cli.option(
+  '--canary-schema',
+  'Enable experimental Edit, BANG uploads and the latest tool schema',
+);
 cli.option(
   '--base-url <url>',
   'Hyper3D API base URL (overrides BASE_URL)',
@@ -61,6 +61,7 @@ cli.addOption(
 
 cli.hook('preAction', () => {
   configureEndpoints(cli.opts().baseUrl);
+  useCanarySchema(Boolean(cli.opts().canarySchema));
 });
 
 cli.hook('preAction', async (_root, command) => {
@@ -72,6 +73,7 @@ cli.hook('preAction', async (_root, command) => {
       'poll',
       'result',
       'bang',
+      'edit',
       'polygen',
       'agentic',
       'rigging',
@@ -132,7 +134,7 @@ cli
   )
   .option(
     '--tier <tier>',
-    'Generation tier: Gen-2.5-Medium, Gen-2.5-High, Gen-2.5-Extreme-Low (server default: Gen-2.5-Medium)',
+    'Generation tier. Canary preference order is Gen-2.5-Medium (default), Gen-2.5-Max, Gen-2.5-Extreme-Low, Gen-2.5-High',
   )
   .option('--mesh-mode <mode>', 'Mesh mode: Raw, Quad (server default: Raw)')
   .option(
@@ -150,7 +152,7 @@ cli
   )
   .action(async (options) => print(await generate(options)));
 
-const collect = (value: string, values: string[]) => [...values, value];
+const collect = (value: string, values: string[] = []) => [...values, value];
 cli
   .command('agentic')
   .description(
@@ -341,23 +343,82 @@ cli
   .option('--no-uhd-texture', 'Disable texture sharpening')
   .action(async (id, options) => print(await polygen(id, options)));
 
-// bang
-cli
-  .command('bang <generation-id>')
-  .description('Run BANG to separate a completed model into parts')
+function modelInputs(command: Command) {
+  return command
+    .option('--model <path>', 'Local mesh (requires --canary-schema)')
+    .option(
+      '--model-upload-id <id>',
+      'Saved mesh ID (requires --canary-schema)',
+    )
+    .option(
+      '--image <path>',
+      'Local reference image, repeat in order (requires --canary-schema)',
+      collect,
+    )
+    .option(
+      '--image-upload-id <id>',
+      'Saved reference image ID, repeat in order (requires --canary-schema)',
+      collect,
+    )
+    .option(
+      '--material <type>',
+      'None, PBR, Shaded, Hybrid or All (requires --canary-schema)',
+    )
+    .option(
+      '--format <format>',
+      'Geometry format: glb, usdz, fbx, obj, stl (default: glb)',
+    );
+}
+
+modelInputs(cli.command('edit [generation-id]'))
+  .description(
+    'Edit an asset or uploaded mesh with an instruction or target image (requires --canary-schema, uses credits)',
+  )
   .option(
     '--instruction <text>',
-    'Parts to separate; omit for automatic split planning',
+    'Describe the change. Supply one source image for an uploaded mesh. Without an instruction, supply the target image first.',
+  )
+  .option(
+    '--reference-bbox <coordinates>',
+    'One or two boxes of six comma-separated XYZ coordinates each, normalized to [-1, 1]',
+    (value: string) =>
+      value.split(',').map((part) => (part.trim() ? Number(part) : NaN)),
+  )
+  .option('--mesh-mode <mode>', 'Raw or Quad')
+  .option(
+    '--face-count <count>',
+    'Target face count. Above 1,000,000 requires Raw and a Max or Extreme-High asset.',
+    Number,
+  )
+  .option('--texture-mode <mode>', 'Texture generation mode (default: high)')
+  .action(async (id, options) => print(await edit(id, options)));
+
+modelInputs(cli.command('bang [generation-id]'))
+  .description(
+    'Split a completed model into parts. Canary also accepts an uploaded mesh. Include an image for guided splitting or textures on uploads.',
+  )
+  .option(
+    '--instruction <text>',
+    'Describe the parts to separate in natural language or omit for automatic splitting',
   )
   .option(
     '--strength <count>',
-    'Soft target part count, 1-12; actual count may vary (server default: 5)',
+    'Soft target part count, 1-12 (default: 5)',
     Number,
   )
   .option(
-    '--format <format>',
-    'Geometry format: glb, usdz, fbx, obj, stl (server default: glb)',
+    '--explode-strength <value>',
+    'Split guidance strength (canary, default: 1)',
+    Number,
   )
+  .option('--escore <value>', 'Texture complexity (canary)', Number)
+  .option(
+    '--reference-scale <value>',
+    'Reference image adherence (canary)',
+    Number,
+  )
+  .option('--resolution <resolution>', 'Basic or High (canary)')
+  .option('--seed <number>', 'Random seed, 0-65535 (canary)', Number)
   .action(async (id, options) => print(await bang(id, options)));
 
 // update

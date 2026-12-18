@@ -130,7 +130,7 @@ the OAuth `client_id` remains unchanged.
 
 `src/index.ts` binds command-line arguments directly to the exported business
 functions in `src/operations.ts`: `generate`, `status`, `poll`, `result`,
-`bang`, `polygen`, `agentic`, `rigging`, `retarget`, `animationCatalog`,
+`bang`, `edit`, `polygen`, `agentic`, `rigging`, `retarget`, `animationCatalog`,
 `listUploads`, and `deleteUploads`. Business functions compose
 the named MCP tool functions exported by
 `src/mcp.ts`, which handle schema validation and result decoding.
@@ -169,8 +169,12 @@ calls `rodin_rigging_retarget` on a completed rig. The `--retarget` option on
 ID to query the latest batch. The CLI checks for operation support before
 sending the lookup.
 
-There is no active canary contract. `--canary-schema` prints
-`No canary schema is in progress` and exits before command execution.
+The global `--canary-schema` switch selects `src/canary_schema.json` and enables
+`edit` and extended `bang` options for one invocation. The endpoint stays the same.
+Both commands validate model and image batches before allocating uploads.
+The CLI checks that the live tool advertises the requested fields so an older
+server cannot silently drop an instruction or model source. The client allows
+up to 180 seconds for Edit submission, including reference image generation.
 
 The base snapshot does not establish whether a CLI release is outdated; npm
 version checks determine whether an update is available.

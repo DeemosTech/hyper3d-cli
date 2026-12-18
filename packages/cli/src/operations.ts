@@ -7,6 +7,7 @@ import {
   rodinDeleteUploads,
   rodinGenerate,
   rodinGenerateBang,
+  rodinGenerateEdit,
   rodinGeneratePolygen,
   rodinGenerateAgentic,
   rodinGenerateRigging,
@@ -19,6 +20,7 @@ import {
   validateGenerate,
   withToolContext,
 } from './mcp.js';
+import { requireCanarySchema } from './schema.js';
 import { uploadContract } from './upload-contract.js';
 import { omitUndefined } from './utils.js';
 
@@ -164,29 +166,172 @@ export async function polygen(
   );
 }
 
-export interface BangOptions {
+interface ModelOptions {
+  model?: string;
+  modelUploadId?: string;
+  image?: string[];
+  imageUploadId?: string[];
   instruction?: string;
-  strength?: number;
   format?: string;
+  material?: string;
+}
+
+export interface EditOptions extends ModelOptions {
+  referenceBbox?: number[];
+  meshMode?: string;
+  faceCount?: number;
+  textureMode?: string;
+}
+
+export interface BangOptions extends ModelOptions {
+  strength?: number;
+  explodeStrength?: number;
+  escore?: number;
+  referenceScale?: number;
+  seed?: number;
+  resolution?: string;
+}
+
+function modelInput(assetId: string | undefined, options: ModelOptions) {
+  if (
+    [assetId, options.model, options.modelUploadId].filter(Boolean).length !== 1
+  )
+    throw new Error(
+      'Provide exactly one generation ID, --model or --model-upload-id',
+    );
+  const ids = options.imageUploadId ?? [];
+  if (options.image?.length && ids.length)
+    throw new Error('Choose either --image or --image-upload-id');
+  if (new Set(ids).size !== ids.length)
+    throw new Error('Image upload IDs must be distinct');
+  return omitUndefined({
+    asset_id: assetId,
+    model_upload_id: options.modelUploadId,
+    reference_upload_ids: ids.length ? ids : undefined,
+    instruction: options.instruction,
+    material: options.material,
+    geometry_file_format: options.format,
+  });
+}
+
+async function uploadModelInputs(
+  context: ToolContext,
+  name: 'rodin_generate_edit' | 'rodin_generate_bang',
+  options: ModelOptions,
+  input: Payload,
+) {
+  // Check both batches and the complete request before allocating either upload.
+  const models = await readUploadFiles(
+    options.model ? [options.model] : [],
+    'model',
+  );
+  const images = await readUploadFiles(options.image ?? [], 'image');
+  const validate = (value: Payload) => validateOperation(context, name, value);
+  if (models.length) input.model_upload_id = uploadContract.placeholderId();
+  if (images.length)
+    input.reference_upload_ids = images.map(() =>
+      uploadContract.placeholderId(),
+    );
+  validate(input);
+  if (models.length)
+    await sendUploads(
+      models,
+      'model',
+      input,
+      'model_upload_id',
+      validate,
+      context,
+    );
+  if (images.length)
+    await sendUploads(
+      images,
+      'image',
+      input,
+      'reference_upload_ids',
+      validate,
+      context,
+    );
+}
+
+export async function edit(
+  generationId: string | undefined,
+  options: EditOptions = {},
+  context?: ToolContext,
+) {
+  requireCanarySchema('Edit');
+  const input = {
+    ...modelInput(generationId, options),
+    ...omitUndefined({
+      reference_bbox: options.referenceBbox,
+      mesh_mode: options.meshMode,
+      face_count: options.faceCount,
+      texture_mode: options.textureMode,
+    }),
+  };
+  const count = options.image?.length || options.imageUploadId?.length || 0;
+  if (options.instruction !== undefined) {
+    if (!options.instruction.trim())
+      throw new Error('Provide a non-empty instruction');
+    if (count > 1 || (!generationId && !count))
+      throw new Error(
+        'An instruction accepts one source image, required for uploaded meshes',
+      );
+  } else {
+    if (!count) throw new Error('Provide --instruction or a target image');
+    if (options.referenceBbox && count !== 1)
+      throw new Error('Provide only the target image with --reference-bbox');
+    if (!generationId && !options.referenceBbox && count !== 2)
+      throw new Error(
+        'Provide the target image followed by the original image for automatic region selection',
+      );
+    if (count > 2) throw new Error('Provide at most two images');
+  }
+  return withToolContext(async (context) => {
+    await uploadModelInputs(context, 'rodin_generate_edit', options, input);
+    return rodinGenerateEdit(context, input);
+  }, context);
 }
 
 export async function bang(
-  generationId: string,
+  generationId: string | undefined,
   options: BangOptions = {},
   context?: ToolContext,
 ) {
-  return withToolContext(
-    async (context) =>
-      rodinGenerateBang(context, {
-        asset_id: generationId,
-        ...omitUndefined({
-          instruction: options.instruction,
-          strength: options.strength,
-          geometry_file_format: options.format,
-        }),
-      }),
-    context,
-  );
+  if (
+    Object.entries(options).some(
+      ([key, value]) =>
+        value !== undefined &&
+        !['strength', 'instruction', 'format'].includes(key),
+    )
+  )
+    requireCanarySchema('Extended BANG support');
+  const input = {
+    ...modelInput(generationId, options),
+    ...omitUndefined({
+      strength: options.strength,
+      explode_strength: options.explodeStrength,
+      escore: options.escore,
+      reference_scale: options.referenceScale,
+      seed: options.seed,
+      resolution: options.resolution,
+    }),
+  };
+  const count = options.image?.length || options.imageUploadId?.length || 0;
+  if (generationId && count)
+    throw new Error('A generation ID reuses its own reference images');
+  if (count > 5) throw new Error('Provide at most five images');
+  if (
+    !generationId &&
+    !count &&
+    (options.instruction?.trim() || (options.material ?? 'None') !== 'None')
+  )
+    throw new Error(
+      'Include a reference image for guided splitting or texture generation',
+    );
+  return withToolContext(async (context) => {
+    await uploadModelInputs(context, 'rodin_generate_bang', options, input);
+    return rodinGenerateBang(context, input);
+  }, context);
 }
 
 async function uploadFiles(
@@ -197,9 +342,28 @@ async function uploadFiles(
   validate: (value: Payload) => void,
   context: ToolContext,
 ) {
+  const files = await readUploadFiles(paths, kind);
+  const contract = uploadContract;
+  // Validate generation options before creating uploads. IDs are assigned below.
+  validate({
+    ...input,
+    ...(files.length
+      ? {
+          [idField]:
+            kind === 'model'
+              ? contract.placeholderId()
+              : files.map(() => contract.placeholderId()),
+        }
+      : {}),
+  });
+  if (files.length)
+    await sendUploads(files, kind, input, idField, validate, context);
+}
+
+async function readUploadFiles(paths: string[], kind: UploadKind) {
   const contract = uploadContract;
   const maxBytes = contract.maxBytes[kind];
-  const files = await Promise.all(
+  return Promise.all(
     paths.map(async (path) => {
       const supported =
         kind === 'model'
@@ -224,67 +388,60 @@ async function uploadFiles(
       };
     }),
   );
-  // Validate generation options before creating uploads. IDs are assigned below.
+}
+
+async function sendUploads(
+  files: Awaited<ReturnType<typeof readUploadFiles>>,
+  kind: UploadKind,
+  input: Payload,
+  idField: string,
+  validate: (value: Payload) => void,
+  context: ToolContext,
+) {
+  const { uploads } = await rodinCreateUploads(context, {
+    ...(kind !== 'image' ? { kind } : {}),
+    files: files.map((image) => image.file),
+  });
+  if (!Array.isArray(uploads) || uploads.length !== files.length)
+    throw new Error('Server returned an unexpected number of uploads');
+  // Validate all destinations before sending any file bytes.
+  for (const upload of uploads) {
+    const url = new URL(upload.upload_url);
+    if (url.protocol !== 'https:') throw new Error('Upload URL must use HTTPS');
+    if (
+      upload.method !== 'PUT' ||
+      typeof upload.upload_id !== 'string' ||
+      !upload.headers ||
+      typeof upload.headers !== 'object' ||
+      Array.isArray(upload.headers) ||
+      Object.values(upload.headers).some((value) => typeof value !== 'string')
+    )
+      throw new Error('Server returned an invalid upload');
+  }
   validate({
     ...input,
-    ...(files.length
-      ? {
-          [idField]:
-            kind === 'model'
-              ? contract.placeholderId()
-              : files.map(() => contract.placeholderId()),
-        }
-      : {}),
+    [idField]:
+      kind === 'model' ? uploads[0].upload_id : uploads.map((u) => u.upload_id),
   });
-  if (files.length) {
-    const { uploads } = await rodinCreateUploads(context, {
-      ...(kind !== 'image' ? { kind } : {}),
-      files: files.map((image) => image.file),
+  for (const [index, upload] of uploads.entries()) {
+    // Presigned URL authentication only; never forward MCP credentials.
+    const response = await fetch(upload.upload_url, {
+      method: 'PUT',
+      headers: upload.headers,
+      body: files[index].body,
+      redirect: 'error',
+      signal: AbortSignal.timeout(60000),
     });
-    if (!Array.isArray(uploads) || uploads.length !== files.length)
-      throw new Error('Server returned an unexpected number of uploads');
-    // Validate all destinations before sending any file bytes.
-    for (const upload of uploads) {
-      const url = new URL(upload.upload_url);
-      if (url.protocol !== 'https:')
-        throw new Error('Upload URL must use HTTPS');
-      if (
-        upload.method !== 'PUT' ||
-        typeof upload.upload_id !== 'string' ||
-        !upload.headers ||
-        typeof upload.headers !== 'object' ||
-        Array.isArray(upload.headers) ||
-        Object.values(upload.headers).some((value) => typeof value !== 'string')
-      )
-        throw new Error('Server returned an invalid upload');
-    }
-    validate({
-      ...input,
-      [idField]:
-        kind === 'model'
-          ? uploads[0].upload_id
-          : uploads.map((u) => u.upload_id),
-    });
-    for (const [index, upload] of uploads.entries()) {
-      // Presigned URL authentication only; never forward MCP credentials.
-      const response = await fetch(upload.upload_url, {
-        method: 'PUT',
-        headers: upload.headers,
-        body: files[index].body,
-        redirect: 'error',
-        signal: AbortSignal.timeout(60000),
-      });
-      await response.body?.cancel();
-      if (!response.ok)
-        throw new Error(
-          `File ${index + 1} upload failed (HTTP ${response.status}); generation was not started`,
-        );
-    }
-    input[idField] =
-      kind === 'model'
-        ? uploads[0].upload_id
-        : uploads.map((upload) => upload.upload_id);
+    await response.body?.cancel();
+    if (!response.ok)
+      throw new Error(
+        `File ${index + 1} upload failed (HTTP ${response.status}); generation was not started`,
+      );
   }
+  input[idField] =
+    kind === 'model'
+      ? uploads[0].upload_id
+      : uploads.map((upload) => upload.upload_id);
 }
 
 export interface AgenticOptions {

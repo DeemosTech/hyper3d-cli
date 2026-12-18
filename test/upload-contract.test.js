@@ -122,21 +122,20 @@ test('list_upload maps filters and preserves the backend file response', async (
   );
 });
 
-test('inactive canary switch reports no schema without connecting', () => {
+test('Edit and extended BANG options require explicit canary opt-in', () => {
   for (const args of [
-    ['--canary-schema'],
-    ['--canary-schema', 'delete_upload', 'AbCdEfGhIjKlMnOpQrStUA'],
-    ['--canary-schema', '--help'],
-    ['--version', '--canary-schema'],
+    ['edit', generationId, '--instruction', 'Add a handle'],
+    ['bang', '--model', 'cup.glb'],
+    ['bang', '--model-upload-id', fileId],
+    ['bang', generationId, '--material', 'None'],
   ]) {
     const result = spawnSync(
       process.execPath,
       ['packages/cli/dist/index.js', ...args],
-      { encoding: 'utf8' },
+      { encoding: 'utf8', env: { ...process.env, CI: '1' } },
     );
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, 'No canary schema is in progress\n');
-    assert.equal(result.stderr, '');
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /requires --canary-schema/);
   }
 });
 
