@@ -51,15 +51,10 @@ Signing out locally does not revoke your server-side authorization.
 
 ## Agentic and rigging
 
-Choose Agentic for geometry suited to editable n-gons and procedural construction,
-such as simple furniture, geometric props, and robots made of separate housings
-and uniform links. Choose `generate` for text-only requests, detailed sculpted
-characters, garments, or realistic car bodies. Judge the defining geometry, not
-just whether the object is hard-surface or organic.
+Agentic accepts single-subject images, multi-view collages and concept sheets.
+It selects a high-poly or procedural n-gons workflow from the input images.
+The `generate` command accepts text alone or individual reference views.
 
-Agentic accepts ordinary single-subject images, multi-view collages, and concept
-sheets; image layout alone does not determine the best mode. For `generate`, crop
-collages or concept sheets locally into separate clear subject views first.
 **Agentic is beta:** reference fidelity and structural results may fall short of
 expectations.
 
@@ -113,13 +108,13 @@ hyper3d generate --image ./front.png --image ./side.jpg --prompt "a ceramic teap
 
 Provide a prompt, one to five images, or both. Generation options:
 
-| Option              | Accepted values                                                         | Default when omitted         |
-| ------------------- | ----------------------------------------------------------------------- | ---------------------------- |
-| `--tier`            | `Gen-2.5-Medium`, `Gen-2.5-High`, `Gen-2.5-Extreme-Low`                 | `Gen-2.5-Medium`             |
-| `--mesh-mode`       | `Raw`, `Quad`                                                           | `Raw`                        |
-| `--format`          | `glb`, `usdz`, `fbx`, `obj`, `stl`                                      | `glb`                        |
-| `--quality`         | Target polygon count: Raw `500–1,000,000`; Quad `1,000–50,000`          | Raw `500,000`; Quad `18,000` |
-| `--texture-delight` | Flag: enable texture de-lighting for highly reflective reference images | `false`                      |
+| Option              | Accepted values                                                | Default when omitted         |
+| ------------------- | -------------------------------------------------------------- | ---------------------------- |
+| `--tier`            | `Gen-2.5-Medium`, `Gen-2.5-High`, `Gen-2.5-Extreme-Low`        | `Gen-2.5-Medium`             |
+| `--mesh-mode`       | `Raw`, `Quad`                                                  | `Raw`                        |
+| `--format`          | `glb`, `usdz`, `fbx`, `obj`, `stl`                             | `glb`                        |
+| `--quality`         | Target polygon count: Raw `500–1,000,000`; Quad `1,000–50,000` | Raw `500,000`; Quad `18,000` |
+| `--texture-delight` | Flag: enable texture de-lighting                               | `false`                      |
 
 Defaults are applied by the server. The response includes a generation ID; use
 it in place of `<generation-id>` to check progress and retrieve the result:
@@ -205,9 +200,9 @@ local images or repeated `--image-upload-id` options for saved images.
 - **BANG** automatically splits an uploaded mesh without textures by default.
   Include one to five reference images when specifying an instruction or
   requesting textures. A generation ID reuses its existing images.
-- **Generate** recommends `Gen-2.5-Medium` (default), `Gen-2.5-Max`,
-  `Gen-2.5-Extreme-Low`, then `Gen-2.5-High` in the preview schema.
-  Max includes the extreme-high texture fee.
+- **Generate** also accepts `--tier Gen-2.5-Max` in the preview schema.
+  Max includes the extreme-high texture fee. If you omit `--tier`, the CLI
+  leaves the choice to the server.
 
 ## Use JSON output
 

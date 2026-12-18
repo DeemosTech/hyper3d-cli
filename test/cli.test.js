@@ -482,6 +482,10 @@ test('CLI against real HTTP MCP: named operations, public commands, error exits 
     ]);
     assert.equal(missingTemplate.code, 1);
     assert.match(missingTemplate.stderr, /required option/);
+    const generateHelp = await run(['--canary-schema', 'generate', '--help']);
+    assert.equal(generateHelp.code, 0, generateHelp.stderr);
+    assert.match(generateHelp.stdout, /Gen-2\.5-Max/);
+    assert.doesNotMatch(generateHelp.stdout, /recommend|prefer/i);
     const agenticHelp = await run(['agentic', '--help']);
     assert.match(agenticHelp.stdout, /procedural n-gons-friendly geometry/);
     assert.match(agenticHelp.stdout, /beta/);

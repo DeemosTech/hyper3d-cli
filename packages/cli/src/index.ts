@@ -122,9 +122,7 @@ authentication
 // generate
 cli
   .command('generate')
-  .description(
-    'Generate from text or images; suited to sculpted characters, garments and realistic car bodies',
-  )
+  .description('Generate a 3D model from text, reference images or both')
   .option('--prompt <text>', 'Model description; required without --image')
   .option(
     '--image <path>',
@@ -134,12 +132,12 @@ cli
   )
   .option(
     '--tier <tier>',
-    'Generation tier. Canary preference order is Gen-2.5-Medium (default), Gen-2.5-Max, Gen-2.5-Extreme-Low, Gen-2.5-High',
+    'Generation tier: Gen-2.5-Medium, Gen-2.5-High, Gen-2.5-Extreme-Low. The canary schema also supports Gen-2.5-Max. Server default: Gen-2.5-Medium',
   )
   .option('--mesh-mode <mode>', 'Mesh mode: Raw, Quad (server default: Raw)')
   .option(
     '--texture-delight',
-    'Enable texture de-lighting; recommended for highly reflective reference images (server default: false)',
+    'Enable texture de-lighting (server default: false)',
   )
   .option(
     '--format <format>',
